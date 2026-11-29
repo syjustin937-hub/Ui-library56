@@ -306,7 +306,7 @@ function Library:CreateWindow(Options)
   local Config = {
     _GuiScale = 100,
     _Accent = Theme.Accent,
-    _ModuleTransparency = Options.LiquidGlass ~= false and 0.45 or 0,
+    _ModuleTransparency = Options.LiquidGlass ~= false and 0.8 or 0,
     Notifications = true,
   }
 
@@ -319,6 +319,11 @@ function Library:CreateWindow(Options)
   local Listening = nil
   local Menu = true
   local GlassMode = Options.LiquidGlass ~= false
+
+  local function FieldAlpha()
+    local Value = Config._ModuleTransparency or 0
+    return GlassMode and Value * 0.62 or Value
+  end
   local SelectedIndex = 0
   local FabStroke
   local HideOnMin = false
@@ -409,7 +414,38 @@ function Library:CreateWindow(Options)
   })
 
   local WindowStroke = Stroke(Theme.White, 1)
-  Grad(Color3.fromRGB(52, 52, 58), Color3.fromRGB(24, 24, 28), 90).Parent = WindowStroke
+  local WindowGrad = Grad(Color3.fromRGB(52, 52, 58), Color3.fromRGB(24, 24, 28), 90)
+  WindowGrad.Parent = WindowStroke
+  local SpinTween
+  local function SetWindowSpin(State)
+    if SpinTween then
+      SpinTween:Cancel()
+      SpinTween = nil
+    end
+    WindowGrad.Offset = Vector2.zero
+    if State then
+      WindowStroke.Transparency = 0.2
+      WindowGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.25, Color3.fromRGB(18, 18, 20)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.75, Color3.fromRGB(18, 18, 20)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
+      })
+      WindowGrad.Rotation = 0
+      SpinTween = TweenService:Create(
+        WindowGrad,
+        TweenInfo.new(4, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1, false),
+        { Rotation = 360 }
+      )
+      SpinTween:Play()
+    else
+      WindowStroke.Transparency = 0
+      WindowGrad.Rotation = 90
+      WindowGrad.Color = ColorSequence.new(Color3.fromRGB(52, 52, 58), Color3.fromRGB(24, 24, 28))
+    end
+  end
+  SetWindowSpin(GlassMode)
 
   local Frame = New("Frame", {
     Name = "Window",
@@ -559,7 +595,7 @@ function Library:CreateWindow(Options)
       SortOrder = Enum.SortOrder.LayoutOrder,
     }),
   })
-  New("TextLabel", {
+  local TitleLabel = New("TextLabel", {
     LayoutOrder = 1,
     AutomaticSize = Enum.AutomaticSize.X,
     Size = UDim2.fromOffset(0, 20),
@@ -570,6 +606,56 @@ function Library:CreateWindow(Options)
     FontFace = Face("SemiBold"),
     Parent = TitleHolder,
   })
+  local TitleUnderline = New("Frame", {
+    Name = "TitleUnderline",
+    Position = UDim2.fromOffset(18, 36),
+    Size = UDim2.fromOffset(40, 2),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+    Visible = GlassMode,
+    Parent = Header,
+  }, {
+    Corner(1),
+    New("Frame", {
+      Name = "TitleBar",
+      Position = UDim2.fromScale(-0.4, 0),
+      Size = UDim2.fromScale(0.8, 1),
+      BackgroundColor3 = Theme.White,
+      BorderSizePixel = 0,
+    }, { New("UIGradient", {
+        Transparency = NumberSequence.new({
+          NumberSequenceKeypoint.new(0, 1),
+          NumberSequenceKeypoint.new(0.2, 0),
+          NumberSequenceKeypoint.new(0.8, 0),
+          NumberSequenceKeypoint.new(1, 1),
+        }),
+      }) }),
+  })
+  local function FitUnderline()
+    local HeaderHeight = Header.AbsoluteSize.Y
+    if HeaderHeight <= 0 or TitleLabel.AbsoluteSize.X <= 0 then return end
+    local K = HeaderHeight / 46
+    TitleUnderline.Position = UDim2.fromOffset(
+      math.floor((TitleLabel.AbsolutePosition.X - Header.AbsolutePosition.X) / K + 0.5),
+      math.floor((TitleLabel.AbsolutePosition.Y + TitleLabel.AbsoluteSize.Y - Header.AbsolutePosition.Y) / K + 0.5) + 3
+    )
+    TitleUnderline.Size = UDim2.fromOffset(math.floor(TitleLabel.AbsoluteSize.X / K + 0.5), 2)
+  end
+  FitUnderline()
+  TitleLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(FitUnderline)
+  TitleLabel:GetPropertyChangedSignal("AbsolutePosition"):Connect(FitUnderline)
+  Header:GetPropertyChangedSignal("AbsoluteSize"):Connect(FitUnderline)
+  do
+    local Bar = TitleUnderline:FindFirstChild("TitleBar")
+    if Bar then
+      TweenService:Create(
+        Bar,
+        TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+        { Position = UDim2.fromScale(0.6, 0) }
+      ):Play()
+    end
+  end
   if Options.Subtitle then
     New("TextLabel", {
       Name = "Subtitle",
@@ -592,6 +678,7 @@ function Library:CreateWindow(Options)
     BackgroundColor3 = Color3.fromRGB(17, 17, 19),
     Parent = Header,
   }, { Corner(7), Stroke(Theme.Stroke, 1) })
+  if GlassMode then SearchBox.BackgroundTransparency = 0.45 end
   Icon(SearchBox, "search", 14, Theme.Faint, UDim2.fromOffset(9, 7))
   local SearchInput = New("TextBox", {
     Position = UDim2.fromOffset(30, 0),
@@ -727,6 +814,49 @@ function Library:CreateWindow(Options)
     Parent = Frame,
   })
 
+  local CompactUnderline = New("Frame", {
+    Name = "CompactUnderline",
+    AnchorPoint = Vector2.new(0.5, 0),
+    Position = UDim2.new(0.5, 0, 0.5, 13),
+    Size = UDim2.fromOffset(40, 2),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+    Visible = GlassMode,
+    ZIndex = 4,
+    Parent = CompactPill,
+  }, {
+    Corner(1),
+    New("Frame", {
+      Name = "CompactBar",
+      Position = UDim2.fromScale(-0.4, 0),
+      Size = UDim2.fromScale(0.8, 1),
+      BackgroundColor3 = Theme.White,
+      BorderSizePixel = 0,
+      ZIndex = 4,
+    }, { New("UIGradient", {
+        Transparency = NumberSequence.new({
+          NumberSequenceKeypoint.new(0, 1),
+          NumberSequenceKeypoint.new(0.2, 0),
+          NumberSequenceKeypoint.new(0.8, 0),
+          NumberSequenceKeypoint.new(1, 1),
+        }),
+      }) }),
+  })
+  local function FitCompactUnderline()
+    local Bounds = CompactPill.TextBounds
+    if Bounds.X <= 0 then return end
+    CompactUnderline.Size = UDim2.fromOffset(math.ceil(Bounds.X), 2)
+    CompactUnderline.Position = UDim2.new(0.5, 0, 0.5, math.floor(Bounds.Y / 2) + 3)
+  end
+  FitCompactUnderline()
+  CompactPill:GetPropertyChangedSignal("TextBounds"):Connect(FitCompactUnderline)
+  TweenService:Create(
+    CompactUnderline.CompactBar,
+    TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+    { Position = UDim2.fromScale(0.6, 0) }
+  ):Play()
+
   local function ApplyCompactLook()
     local On = Collapsed and CompactMin
     TitleHolder.Visible = not On
@@ -741,6 +871,7 @@ function Library:CreateWindow(Options)
       Tween(CompactPill, { TextTransparency = 0, TextStrokeTransparency = 0.5 }, 0.4)
     end
     CompactPill.Visible = On
+    TitleUnderline.Visible = GlassMode and not On
     local Shadow = Root:FindFirstChild("Shadow")
     if Shadow then Shadow.Visible = not On end
     CompactBg(On)
@@ -1355,7 +1486,7 @@ function Library:CreateWindow(Options)
       LayoutOrder = 2,
       Size = UDim2.new(1, 0, 0, 34),
       BackgroundColor3 = Theme.White,
-      BackgroundTransparency = Config._ModuleTransparency or 0,
+      BackgroundTransparency = FieldAlpha(),
       ClipsDescendants = true,
       Parent = Holder,
     }, {
@@ -1540,7 +1671,7 @@ function Library:CreateWindow(Options)
       LayoutOrder = 2,
       Size = UDim2.new(1, 0, 0, Opt.Multiline and (Opt.Height or 120) or 34),
       BackgroundColor3 = Theme.White,
-      BackgroundTransparency = Config._ModuleTransparency or 0,
+      BackgroundTransparency = FieldAlpha(),
       Parent = Holder,
     }, {
       Corner(8),
@@ -1592,7 +1723,7 @@ function Library:CreateWindow(Options)
       LayoutOrder = Next(),
       Size = UDim2.new(1, 0, 0, 34),
       BackgroundColor3 = Theme.White,
-      BackgroundTransparency = Config._ModuleTransparency or 0,
+      BackgroundTransparency = FieldAlpha(),
       Parent = self.Frame,
     }, {
       Corner(8),
@@ -1923,10 +2054,12 @@ function Library:CreateWindow(Options)
     })
     Rec.Frame = Card
     local CardGrad = Card:FindFirstChildOfClass("UIGradient")
+    local Specular
 
     local function ApplyLook(Time)
       Time = Time or 0.15
       Rim.Enabled = GlassMode
+      if Specular then Specular.Visible = GlassMode end
       if CardGrad then
         CardGrad.Transparency = GlassMode
           and NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.22) })
@@ -1934,9 +2067,9 @@ function Library:CreateWindow(Options)
       end
       if GlassMode then
         if Toggleable then
-          Tween(CardStroke, { Color = Theme.StrokeOn, Transparency = CardOn and 0 or 1 }, Time)
+          Tween(CardStroke, { Color = Color3.fromRGB(235, 235, 240), Transparency = CardOn and 0 or 0.9 }, Time)
         else
-          Tween(CardStroke, { Color = Theme.StrokeOn, Transparency = 0.6 }, Time)
+          Tween(CardStroke, { Color = Color3.fromRGB(235, 235, 240), Transparency = 0.85 }, Time)
         end
       else
         Tween(CardStroke, { Color = (Toggleable and CardOn) and Theme.StrokeOn or Theme.Stroke, Transparency = 0 }, Time)
@@ -1952,6 +2085,24 @@ function Library:CreateWindow(Options)
       Size = UDim2.new(1, 0, 0, HeadHeight),
       BackgroundTransparency = 1,
       Parent = Card,
+    })
+    Specular = New("Frame", {
+      Position = UDim2.fromOffset(16, 1),
+      Size = UDim2.new(1, -32, 0, 1),
+      BackgroundColor3 = Theme.White,
+      BackgroundTransparency = 0.55,
+      BorderSizePixel = 0,
+      Visible = GlassMode,
+      Parent = Head,
+    }, {
+      New("UIGradient", {
+        Transparency = NumberSequence.new({
+          NumberSequenceKeypoint.new(0, 1),
+          NumberSequenceKeypoint.new(0.2, 0.2),
+          NumberSequenceKeypoint.new(0.8, 0.2),
+          NumberSequenceKeypoint.new(1, 1),
+        }),
+      }),
     })
     local TitleLabel = Text(Head, Name, 13, Toggleable and Theme.Dim or Theme.Text, "SemiBold")
     TitleLabel.Position = UDim2.fromOffset(14, 10)
@@ -2084,12 +2235,12 @@ function Library:CreateWindow(Options)
 
     Card.MouseEnter:Connect(function()
       if not State then
-        Tween(CardStroke, GlassMode and { Color = Theme.StrokeOn, Transparency = 0.75 } or { Color = Theme.StrokeHover }, 0.15)
+        Tween(CardStroke, GlassMode and { Color = Color3.fromRGB(235, 235, 240), Transparency = 0.7 } or { Color = Theme.StrokeHover }, 0.15)
       end
     end)
     Card.MouseLeave:Connect(function()
       if not State then
-        Tween(CardStroke, GlassMode and { Transparency = 1 } or { Color = Theme.Stroke }, 0.15)
+        Tween(CardStroke, GlassMode and { Transparency = 0.9 } or { Color = Theme.Stroke }, 0.15)
       end
     end)
 
@@ -3457,13 +3608,19 @@ function Library:CreateWindow(Options)
         end
         for _, Object in ipairs(Gui:GetDescendants()) do
           if Object:IsA("UIGradient") and Object:GetAttribute("Role") == "Field" and Object.Parent:IsA("GuiObject") then
-            Object.Parent.BackgroundTransparency = Value
+            Object.Parent.BackgroundTransparency = GlassMode and Value * 0.62 or Value
           end
         end
       end,
     })
     local function SetGlass(State)
       GlassMode = State
+      SetWindowSpin(State)
+      SearchBox.BackgroundTransparency = State and 0.45 or 0
+      local Underline = Header:FindFirstChild("TitleUnderline", true)
+      if Underline then Underline.Visible = State and not (Collapsed and CompactMin) end
+      local PillLine = Header.Parent and Header.Parent:FindFirstChild("CompactUnderline", true)
+      if PillLine then PillLine.Visible = State end
       for _, TabData in ipairs(Tabs) do
         for _, Card in ipairs(TabData.Cards) do
           if Card.ApplyLook then Card.ApplyLook(0.2) end
@@ -3476,7 +3633,7 @@ function Library:CreateWindow(Options)
       Default = GlassMode,
       Callback = function(State)
         SetGlass(State)
-        ModuleAlpha.Set(State and 0.45 or 0)
+        ModuleAlpha.Set(State and 0.8 or 0)
       end,
     })
     Appearance:AddButton({
@@ -3485,7 +3642,7 @@ function Library:CreateWindow(Options)
         for Flag, Handle in pairs(ColorHandles) do
           Handle.Set(Defaults[Flag])
         end
-        ModuleAlpha.Set(GlassMode and 0.45 or 0)
+        ModuleAlpha.Set(GlassMode and 0.8 or 0)
       end,
     })
 
